@@ -808,7 +808,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
    Société : déterminée par le dossier de l'URL (/ventura/, /kidebouchetou/).
    Tout le stockage local et le dossier Drive sont préfixés par cette clé.
    ========================================================= */
-const APP_VERSION='1.73';const BUILD_DATE='20/10/2026 à 11:30';
+const APP_VERSION='1.74';const BUILD_DATE='17/12/2026 à 15:00';
 /* ========================================================= Enveloppe Android (Capacitor) =========================================================
    Détection, identifiant client Android (type « Android », sans secret), partage natif, mises à jour par GitHub Releases. */
 const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
@@ -819,6 +819,30 @@ const androidClient=()=>NATIVE&&/\.apps\.googleusercontent\.com$/.test(GOOGLE_AN
 const androidScheme=()=>{const id=androidClient();return id?'com.googleusercontent.apps.'+id.replace(/\.apps\.googleusercontent\.com$/,''):''};
 /* partage de fichiers : natif via Filesystem + Share, sinon Web Share / téléchargement */
 async function shareFiles(files,title){
+  const act=await askShareOrDownload(files);if(!act)return false;
+  if(act==='dl')return downloadFiles(files,title);
+  return doShareFiles(files,title)}
+/* petit menu « Partager / Télécharger » */
+function askShareOrDownload(files){return new Promise(res=>{
+  const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:flex-end;justify-content:center';
+  const bs='display:block;width:100%;padding:14px;font-size:16px;font-weight:600;border-radius:10px;border:0;margin-top:8px;cursor:pointer;font-family:inherit';
+  ov.innerHTML='<div style="background:#fff;width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px rgba(0,0,0,.2)"><div class="sdT" style="font-size:13px;color:#667;margin-bottom:6px;word-break:break-word"></div>'
+   +'<button data-a="share" style="'+bs+';background:var(--blue,#1e3a5f);color:#fff">📤 Partager</button>'
+   +'<button data-a="dl" style="'+bs+';background:#eef1f5;color:#223">⬇️ Télécharger</button>'
+   +'<button data-a="" style="'+bs+';background:none;color:#667">Annuler</button></div>';
+  ov.querySelector('.sdT').textContent=files.length>1?files.length+' fichiers : '+files.map(f=>f.name).join(', '):files[0].name;
+  const done=a=>{document.removeEventListener('keydown',esc);ov.remove();res(a)};const esc=e=>{if(e.key==='Escape')done(null)};
+  ov.addEventListener('click',e=>{const b=e.target.closest('button');if(b)done(b.dataset.a||null);else if(e.target===ov)done(null)});
+  document.addEventListener('keydown',esc);document.body.appendChild(ov)})}
+async function downloadFiles(files,title){
+  if(NATIVE&&CPL.Filesystem){try{for(const f of files){const b64=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(f)});
+      try{await CPL.Filesystem.writeFile({path:f.name,directory:'DOCUMENTS',data:b64})}
+      catch(e){await CPL.Filesystem.writeFile({path:f.name.replace(/(\.[^.]+)?$/,'-'+Date.now()+'$1'),directory:'DOCUMENTS',data:b64})}}
+    if(typeof toast==='function')toast('Enregistré dans le dossier Documents du téléphone');return true}
+    catch(e){if(typeof toast==='function')toast('Téléchargement impossible, partage proposé');return doShareFiles(files,title)}}
+  for(const fl of files){const a=document.createElement('a');a.href=URL.createObjectURL(fl);a.download=fl.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);await new Promise(r=>setTimeout(r,400))}
+  if(typeof toast==='function')toast(files.length>1?'Fichiers téléchargés':'Fichier téléchargé');return true}
+async function doShareFiles(files,title){
   if(NATIVE&&CPL.Filesystem&&CPL.Share){const uris=[];for(const f of files){const b64=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(f)});const w=await CPL.Filesystem.writeFile({path:f.name,directory:'CACHE',data:b64});uris.push(w.uri)}
     try{await CPL.Share.share({title,files:uris,dialogTitle:'Envoyer'})}catch(e){}return true}
   if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,title});return true}catch(e){if(e.name==='AbortError')return true}}
